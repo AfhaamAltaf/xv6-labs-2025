@@ -105,3 +105,19 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_sleep(void)
+{
+  int n;
+  if(argint(0, &n) < 0)
+    return -1;
+
+  acquire(&tickslock);
+  uint ticks0 = ticks;
+  while(ticks - ticks0 < n){
+    sleep(&ticks, &tickslock);
+  }
+  release(&tickslock);
+  return 0;
+}

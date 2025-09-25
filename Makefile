@@ -195,7 +195,10 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
-
+	$U/_sleep\
+        $U/_sixfive\
+	$U/_find\
+	$U/_memdump\
 
 
 
@@ -279,8 +282,8 @@ ifeq ($(LAB),util)
 endif
 
 
-fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS)
-	mkfs/mkfs fs.img README $(UEXTRA) $(UPROGS)
+fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS) sixfive.txt
+	mkfs/mkfs fs.img README $(UEXTRA) $(UPROGS) sixfive.txt
 
 newfs.img: 
 	-mv -f fs.img fs.img.bk
@@ -396,3 +399,4 @@ check-qemu-version:
 		echo "ERROR: Need qemu version >= $(MIN_QEMU_VERSION)"; \
 		exit 1; \
 	fi
+.PHONY: sixfive.txt
