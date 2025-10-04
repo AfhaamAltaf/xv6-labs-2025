@@ -130,32 +130,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_close]   sys_close,
 [SYS_interpose] sys_interpose, //added thsi for lab as well
 };
-/*
-//q2: settings for sandbox
-void
-syscall(void)
-{
-  int num;
-  struct proc *p = myproc();
-
-  num = p->trapframe->a7;
-  if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
-    //check sandbox_restrictions
-    if(p->sandbox_mask & (1 << num)){
-	p->trapframe->a0 = -1; //rejection of the system call cuz y not
-    }else{
-    	// Use num to lookup the system call function for num, call it,
-    	// and store its return value in p->trapframe->a0
-    	p->trapframe->a0 = syscalls[num]();
-    }
-  } else {
-    printf("%d %s: unknown sys call %d\n",
-            p->pid, p->name, num);
-    p->trapframe->a0 = -1;
-  }
-}
-*/
-//q3
+//sandbox
 
 void
 syscall(void)
@@ -165,15 +140,10 @@ syscall(void)
 
   num = p->trapframe->a7;
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
-    // Check sandbox restrictions
     if(p->sandbox_mask & (1 << num)) {
-      // For open and exec system calls, check if pathname matches allowed path
       if(num == SYS_open || num == SYS_exec) {
-        // Get the pathname argument (first argument for both open and exec)
         char path[MAXPATH];
         argstr(0, path, MAXPATH);
-        
-        // Check if the path matches the allowed path
         if(strncmp(path, p->sandbox_allowed, MAXPATH) == 0) {
           // Allow the system call if path matches
           p->trapframe->a0 = syscalls[num]();
