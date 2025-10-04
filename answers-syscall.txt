@@ -1,0 +1,24 @@
+Looking at the backtrace output, which function called syscall?
+A) usertrap()
+
+What is the value of p->trapframe->a7 and what does that value represent? 
+A) 0xf (15)
+
+What was the previous mode that the CPU was in?
+A) User mode as sstatus = 0x200000022 and SPP bit = 0 
+which tells that previous mode was user)
+
+Write down the assembly instruction the kernel is panicing at.
+ Which register corresponds to the variable num?
+A) lw a3,0(zero)
+a3 corresponds to variable sum
+
+Why does the kernel crash?
+A)tries to read from memory address 0
+ (lw a3,0(zero)) but address 0 is not mapped in the kernel's address space, 
+thus causing  a load page fault.
+
+What is the name of the process that was running when the kernel paniced? 
+What is its process id (pid)?
+A)Process name = init
+   Process ID= 1

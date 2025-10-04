@@ -6,6 +6,8 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "syscall.h"
+//#include "sysinfo.h"
 
 uint64
 sys_exit(void)
@@ -104,4 +106,24 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+//added sandboxing sstuff
+uint64
+sys_interpose(void)
+{
+  int mask;
+  char path[MAXPATH];
+
+  argint(0, &mask);
+  argstr(1, path, MAXPATH);
+  //myproc()->sandbox_mask = mask;
+
+  //changes for the pathname q
+  struct proc *p = myproc();
+  p->sandbox_mask = mask;
+
+  //store the allowed path by copying it to proc structure
+  safestrcpy(p->sandbox_allowed, path, MAXPATH);
+  return 0;
 }
