@@ -199,7 +199,7 @@ UPROGS=\
         $U/_sixfive\
 	$U/_find\
 	$U/_memdump\
-
+	$U/_uptime\
 
 
 ifeq ($(LAB),syscall)
