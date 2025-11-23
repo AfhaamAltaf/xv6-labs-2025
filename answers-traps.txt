@@ -1,0 +1,18 @@
+Which registers contain arguments to functions? a0, a1, a2, a3, a4, a5, a6, a7
+Which register holds 13 in main's call to printf? a2
+
+Where is the call to function f in the assembly code for main? 
+The call to f was inlined by the compiler. No explicit call instruction exists.
+
+Where is the call to g?
+The call to g was also inlined by the compiler.
+
+At what address is the function printf located? 0x6ea
+
+What value is in the register ra just after the jalr to printf in main? 0x34
+
+code output: He110 World
+
+Big endian equivalent: i = 0x726c6400 and no we wont need to change 57616
+
+When printf("x=%d y=%d", 3) is executed, a garbage value will be printed after "y=" because the format string expects two integers but only one is provided. The second %d reads from the register where the second argument should be(a1), which contains whatever random data was previously there, resulting in undefined behavior.
