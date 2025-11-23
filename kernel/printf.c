@@ -140,6 +140,7 @@ panic(char *s)
   printf("panic: ");
   printf("%s\n", s);
   panicked = 1; // freeze uart output from other CPUs
+ backtrace();
   for(;;)
     ;
 }
@@ -148,4 +149,38 @@ void
 printfinit(void)
 {
   initlock(&pr.lock, "pr");
+}
+
+
+void
+backtrace(void)
+{
+  printf("backtrace:\n");
+  
+  // Get current frame pointer
+  uint64 fp = r_fp();
+  
+  // Get stack page boundaries
+  uint64 stack_top = PGROUNDUP(fp);
+  uint64 stack_bottom = PGROUNDDOWN(fp);
+  
+  // Walk up the stack frames
+  while(fp < stack_top && fp > stack_bottom) {
+    // Return address is at offset -8 from frame pointer
+    uint64 ra = *(uint64*)(fp - 8);
+    
+    // Print the return address
+
+
+printf("%p\n", (void*)ra);    
+    // Previous frame pointer is at offset -16 from current frame pointer
+    uint64 prev_fp = *(uint64*)(fp - 16);
+    
+    // Check if we've reached the top of the stack
+    if(prev_fp <= fp || prev_fp >= stack_top) {
+      break;
+    }
+    
+    fp = prev_fp;
+  }
 }

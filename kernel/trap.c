@@ -81,8 +81,32 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
-    yield();
+
+if(which_dev == 2) {
+  struct proc *p = myproc();
+  if(p != 0 && p->alarm_interval > 0 && !p->alarm_pending) {
+    p->ticks_since_last_alarm++;
+    if(p->ticks_since_last_alarm >= p->alarm_interval) {
+
+
+
+      // Time to trigger the alarm!
+      p->alarm_pending = 1;
+      p->ticks_since_last_alarm = 0;
+
+      // Save current trapframe
+      if(p->alarm_trapframe == 0) {
+        p->alarm_trapframe = (struct trapframe*)kalloc();
+      }
+      *p->alarm_trapframe = *p->trapframe;
+
+      // Modify trapframe to jump to alarm handler
+      p->trapframe->epc = (uint64)p->alarm_handler;
+    }
+  }
+  yield();
+}
+
 
   prepare_return();
 

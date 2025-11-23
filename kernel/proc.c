@@ -139,7 +139,13 @@ found:
     release(&p->lock);
     return 0;
   }
-
+ 
+  // Allocate alarm trapframe
+p->alarm_interval = 0;
+p->alarm_handler = 0;
+p->ticks_since_last_alarm = 0;
+p->alarm_pending = 0;
+p->alarm_trapframe = 0;
   // Set up new context to start executing at forkret,
   // which returns to user space.
   memset(&p->context, 0, sizeof(p->context));
@@ -169,10 +175,15 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
-}
 
+
+if(p->alarm_trapframe)
+  kfree((void*)p->alarm_trapframe);
+p->alarm_trapframe = 0;
 // Create a user page table for a given process, with no user memory,
 // but with trampoline and trapframe pages.
+
+}
 pagetable_t
 proc_pagetable(struct proc *p)
 {
