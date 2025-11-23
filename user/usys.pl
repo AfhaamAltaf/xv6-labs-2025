@@ -42,7 +42,6 @@ entry("getpid");
 entry("sbrk");
 entry("pause");
 entry("uptime");
-# Add these entries
 entry("sigalarm");
 entry("sigreturn");
 entry("sleep");
