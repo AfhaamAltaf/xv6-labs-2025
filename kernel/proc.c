@@ -106,6 +106,11 @@ allocpid()
 // If found, initialize state required to run in the kernel,
 // and return with p->lock held.
 // If there are no free procs, or a memory allocation fails, return 0.
+
+
+
+
+
 static struct proc*
 allocproc(void)
 {
@@ -132,6 +137,17 @@ found:
     return 0;
   }
 
+  // +++ ADD THIS: Allocate USYSCALL page +++
+  if((p->usyscallpage = (struct usyscall *)kalloc()) == 0){
+    kfree((void*)p->trapframe);
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+  // Initialize the PID in usyscall (will be set properly later)
+  p->usyscallpage->pid = p->pid;
+  // +++ END ADDITION +++
+
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
   if(p->pagetable == 0){
@@ -149,15 +165,21 @@ found:
   return p;
 }
 
-// free a proc structure and the data hanging from it,
-// including user pages.
-// p->lock must be held.
+
 static void
 freeproc(struct proc *p)
 {
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
+  
+  // +++ ADD THIS: Free USYSCALL page +++
+  if(p->usyscallpage) {
+    kfree((void*)p->usyscallpage);
+    p->usyscallpage = 0;
+  }
+  // +++ END ADDITION +++
+  
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
@@ -171,8 +193,11 @@ freeproc(struct proc *p)
   p->state = UNUSED;
 }
 
-// Create a user page table for a given process, with no user memory,
-// but with trampoline and trapframe pages.
+
+
+
+
+
 pagetable_t
 proc_pagetable(struct proc *p)
 {
@@ -202,20 +227,39 @@ proc_pagetable(struct proc *p)
     return 0;
   }
 
+  // +++ ADD THIS: Map USYSCALL page +++
+  if(mappages(pagetable, USYSCALL, PGSIZE,
+              (uint64)(p->usyscallpage), PTE_R | PTE_U) < 0){
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+  // +++ END ADDITION +++
+
   return pagetable;
 }
 
-// Free a process's page table, and free the
-// physical memory it refers to.
+
+
+
+
+
+
+
 void
 proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+  // +++ ADD THIS: Unmap USYSCALL page +++
+  uvmunmap(pagetable, USYSCALL, 1, 0);
+  // +++ END ADDITION +++
   uvmfree(pagetable, sz);
 }
 
-// Set up first user process.
+
+
 void
 userinit(void)
 {
@@ -224,12 +268,18 @@ userinit(void)
   p = allocproc();
   initproc = p;
   
+  // +++ ADD THIS: Initialize USYSCALL page with PID +++
+  p->usyscallpage->pid = p->pid;
+  // +++ END ADDITION +++
+  
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
 
   release(&p->lock);
 }
+
+
 
 // Shrink user memory by n bytes.
 // Return 0 on success, -1 on failure.
@@ -253,6 +303,7 @@ growproc(int n)
 
 // Create a new process, copying the parent.
 // Sets up child kernel stack to return as if from fork() system call.
+
 int
 kfork(void)
 {
@@ -279,6 +330,10 @@ kfork(void)
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
 
+  // +++ ADD THIS: Update USYSCALL page with child's PID +++
+  np->usyscallpage->pid = np->pid;
+  // +++ END ADDITION +++
+
   // increment reference counts on open file descriptors.
   for(i = 0; i < NOFILE; i++)
     if(p->ofile[i])
@@ -301,6 +356,10 @@ kfork(void)
 
   return pid;
 }
+
+
+
+
 
 // Pass p's abandoned children to init.
 // Caller must hold wait_lock.
