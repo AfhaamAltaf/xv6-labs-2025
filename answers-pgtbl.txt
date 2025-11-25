@@ -1,0 +1,120 @@
+bit 0 = V  (Valid – this PTE is active)
+
+bit 1 = R  (Readable)
+
+bit 2 = W  (Writable)
+
+bit 3 = X  (Executable)
+
+bit 4 = U  (User-mode access allowed)
+
+bit 5 = G  (Global mapping - not explicitly defined in xv6)
+
+bit 6 = A  (Accessed - set by hardware)
+
+bit 7 = D  (Dirty - set by hardware)
+
+- 0x5B = 0101 1011 = V, R, X, U, A
+
+- 0x17 = 0001 0111 = V, R, W, U
+
+- 0x7 = 0000 0111 = V, R, W
+
+- 0xD7 = 1101 0111 = V, R, W, U, A, D
+- 0xC7 = 1100 0111 = V, R, W, A, D
+
+- 0x4B = 0100 1011 = V, R, X, A
+
+va 0x0 pte 0x21FC805B pa 0x87F20000 perm 0x5B
+
+- Logical content: User text/code section
+
+- Permissions: V, R, X, U, A
+
+- Purpose: Executable code at the beginning of the process
+
+va 0x1000 pte 0x21FC385B pa 0x87F0E000 perm 0x5B
+
+- Logical content: More user code
+
+- Permissions: V, R, X, U, A
+
+- Purpose: Continuation of executable code
+
+va 0x2000 pte 0x21FC3C17 pa 0x87F0F000 perm 0x17
+
+- Logical content: Read-write data section
+
+- Permissions: V, R, W, U
+
+- Purpose: Data segment that might contain initialized global variables
+
+va 0x3000 pte 0x21FC4007 pa 0x87F10000 perm 0x7
+
+- Logical content: Data section
+
+- Permissions: V, R, W
+
+- Purpose: Additional data segment
+
+va 0x4000 pte 0x21FC44D7 pa 0x87F11000 perm 0xD7
+
+- Logical content: Heap or dynamically allocated memory
+
+- Permissions: V, R, W, U, A, D
+
+- Purpose: The Accessed (A) and Dirty (D) bits indicate this page has been used and modified
+
+va 0x5000-0x9000 pte 0x0 pa 0x0 perm 0x0
+
+- Logical content: Unmapped memory
+
+- Permissions: Invalid
+
+- Purpose: Guard pages or unused address space
+
+va 0x3FFFFF6000-0x3FFFFFD000 pte 0x0 pa 0x0 perm 0x0
+
+- Logical content: Unmapped memory in high address range
+
+- Permissions: Invalid
+
+- Purpose: Guard pages below the stack
+
+va 0x3FFFFFE000 pte 0x21FD4CC7 pa 0x87F53000 perm 0xC7
+
+- Logical content: User stack
+
+- Permissions: V, R, W, A, D
+
+- Purpose: Stack page that has been accessed and modified
+
+va 0x3FFFFFF000 pte 0x2000184B pa 0x80006000 perm 0x4B
+
+- Logical content: Trapframe page
+
+- Permissions:  V, R, X, A
+
+- Purpose: Used for saving/restoring user process state during traps
+
+Q2) Several system calls that only return information about the current process and do not change its state can be made more efficient by using a shared read-only USYSCALL page. Because these calls do not require privileged execution, the kernel can place the relevant values in this page so user programs can read them directly without switching to kernel mode.
+
+For example, uptime() could be implemented by having the kernel periodically update a field such as usyscall->ticks, which user processes can then read directly instead of issuing a system call. Similarly, getppid() could store the parent process ID in usyscall->ppid during process creation or forking, allowing immediate access from user space. The time() call could also read the current system time from this shared page, removing syscall overhead. In the same way, getuid() and getgid() could retrieve their values from the shared page, since these identifiers are fixed for the lifetime of the process and do not require kernel intervention.
+
+Q3) Low Virtual Addresses (User Text, Data, and Heap)
+This region begins at virtual address 0x0 and contains the main components of a program loaded through the exec system call. The assigned page permissions enforce protection and isolation for the user process.
+
+The pages at VA 0x0000000000000000 and VA 0x0000000000001000 have PTE flags Read (R), Execute (X), User (U), and Valid (V), forming an R-XU mapping. These pages contain the text or code segment, which holds the program’s executable instructions. The Write (W) bit is intentionally unset to prevent the program from altering its own code, for example through an accidental null pointer write to address 0, which would result in a page fault.
+
+The pages at VA 0x0000000000002000 and VA 0x0000000000004000 are mapped with Read (R), Write (W), User (U), and Valid (V) permissions, creating an R-WU mapping. These pages store the data segment and the initial heap, including global variables and dynamically allocated memory via sbrk. The Execute (X) bit is not set to ensure that data cannot be executed as code, providing an additional layer of protection.
+
+The page at VA 0x0000000000003000 is marked with Read (R), Write (W), and Valid (V) flags, but the User (U) bit is cleared, making it accessible only in Supervisor mode. This indicates a kernel-only mapped page within the user address space. Although this is unusual for standard user data, it represents memory that the kernel can access but user programs cannot.
+
+High Virtual Addresses (Kernel Interface Pages)
+This region occupies the upper portion of the 39-bit virtual address space and is reserved by xv6 for pages involved in trap handling and kernel-user interaction. In most cases, the User bit is not set to maintain strict separation.
+
+The page at VA 0x0000003fffffd000 has Read, Write, and Valid permissions, with the User bit cleared, making it supervisor-only. This page contains the trapframe structure, which stores the user process’s register state during interrupts and system calls. Preventing user access ensures that the process cannot modify its saved execution context.
+
+The page at VA 0x0000003fffffe000 is mapped with Read, Write, User, and Valid permissions and serves as the user stack. These permissions are necessary for normal stack operations. Just below this location, xv6 places an invalid guard page (not shown) to detect and prevent stack overflows.
+
+The page at VA 0x0000003ffffff000 is mapped with Read, Execute, and Valid permissions while the User bit is cleared, making it accessible only in Supervisor mode. This is the trampoline page, containing the shared entry and exit code used during transitions between user and kernel modes. Its placement at the top of the address space and lack of user access prevent interference from user programs and preserve system security.

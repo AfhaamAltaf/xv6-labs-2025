@@ -144,7 +144,6 @@ superpg_fork()
   if((pid = fork()) < 0) {
     err("fork");
   } else if(pid == 0) {
-    // check if child's address space has super pages
     supercheck(end);
     exit(0);
   } else {
@@ -155,13 +154,10 @@ superpg_fork()
     }
   }
 
-  // free super pages
   sbrk(-SZ);
   if((pid = fork()) < 0) {
     err("fork");
   } else if(pid == 0) {
-    // reference freed memory; this should result in page fault and
-    // the kernel should kill the child.
     * (end + 1) = '9'; 
   } else {
     int status;
@@ -170,23 +166,21 @@ superpg_fork()
       err("child was able to reference free memory\n");
       exit(1);
     }
-  }  
-  printf("superpg_fork: OK\n");  
+  }
+  printf("superpg_fork: OK\n");
 }
 
 void
 superpg_free()
 {
   int pid;
-  
+
   printf("superpg_free starting\n");
   testname = "superpg_free";
 
   char *end = sbrk(SZ);
   if (end == 0 || end == SBRK_ERROR)
     err("sbrk failed");
-
-  // free pages beyond a super page
   char *a = sbrk(0);
   uint64 s = SUPERPGROUNDDOWN((uint64) a);
   sbrk(-((uint64) a-s));
@@ -197,12 +191,9 @@ superpg_free()
   if (pte1 != pte2) {
     err("not a super page");
   }
-  
-  // write to the last 8192-byte section of a super page
   * (a - PGSIZE + 1) = '8';
   * (a - 2*PGSIZE + 1) = '9';
 
-  // free last 4096 bytes of a super page
   sbrk(-PGSIZE);
   a = sbrk(0);
 
@@ -213,10 +204,6 @@ superpg_free()
   if((pid = fork()) < 0) {
     err("fork");
   } else if(pid == 0) {
-     // the memory at address a shouldn't be in the child's address
-     // space, since the parent freed it. The following reference
-     // should result in page fault and the kernel should kill the
-     // child.
     if (* (a + 1) == '9') {
       exit(0);
     }
@@ -242,6 +229,6 @@ superpg_free()
       err("page hasn't been freed");
     }
   }
-  
-  printf("superpg_free: OK\n");  
+
+  printf("superpg_free: OK\n");
 }

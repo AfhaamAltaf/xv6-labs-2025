@@ -92,10 +92,6 @@ struct proc {
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
 
-
-
-
-
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process
 
@@ -104,13 +100,10 @@ struct proc {
   uint64 sz;                   // Size of process memory (bytes)
   pagetable_t pagetable;       // User page table
   struct trapframe *trapframe; // data page for trampoline.S
-
-
-  struct usyscall *usyscallpage; // USYSCALL page <- ADD THIS LINE
-
-
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  struct usyscall *usyscall; // Syscall interface page ADDED BY SAFEGUARD 
 };
