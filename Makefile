@@ -201,6 +201,7 @@ UPROGS=\
 	$U/_testprocinfo\
        $U/_mltest1\
       $U/_mlfq_test\
+     $U/_real_mlfq_test\
 
 ifeq ($(LAB),syscall)
 UPROGS += \

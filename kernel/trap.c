@@ -81,9 +81,36 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
-    yield();
+  if(which_dev == 2){
+    
+   struct proc *p = myproc();
+  if(p && p->state == RUNNING) {
+    acquire(&p->lock);
+    p->quantum_used++;
+    p->ticks_in_queue++;
+    p->age++;
+    
+    // Check if process used its full quantum
+    int quantum = 0;
+    switch(p->priority) {
+      case 0: quantum = 1; break;
+      case 1: quantum = 2; break;
+      case 2: quantum = 4; break;
+      case 3: quantum = 8; break;
+    }
+    
+    if(p->quantum_used >= quantum) {
+      // Demote if not in lowest queue
+      if(p->priority < 3) {
+        p->priority++;
+      }
+      p->quantum_used = 0; // Reset for next time slice
+    }
+    release(&p->lock);
+  }
 
+    yield();
+}
   prepare_return();
 
   // the user page table to switch to, for trampoline.S

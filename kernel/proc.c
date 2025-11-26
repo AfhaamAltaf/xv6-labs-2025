@@ -501,36 +501,8 @@ kwait(uint64 addr)
   }
 }
 
-// Per-CPU process scheduler.
-// Each CPU calls scheduler() after setting itself up.
-// Scheduler never returns.  It loops, doing:
-//  - choose a process to run.
-//  - swtch to start running that process.
-//  - eventually that process transfers control
+
 /*
-//    via swtch back to the scheduler.
-void scheduler(void){
-  struct proc *p;
-  struct cpu *c = mycpu();
-  c->proc = 0;
-  for(;;){
-    intr_on();
-    intr_off();
-    int found = 0;
-    for(p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if(p->state == RUNNABLE) {
-        p->state = RUNNING;
-        c->proc = p;
-        swtch(&c->context, &p->context);
-        c->proc = 0;
-        found = 1; }
-      release(&p->lock); }
-    if(found == 0) {
-      asm volatile("wfi"); } } }
-*/
-
-
 void
 scheduler(void)
 {
@@ -585,8 +557,43 @@ scheduler(void)
     }
   }
 }
+*/
 
-
+void
+scheduler(void)
+{
+  struct proc *p;
+  struct cpu *c = mycpu();
+  
+  c->proc = 0;
+  
+  for(;;){
+    intr_on();
+    
+    int found = 0;
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(p->state == RUNNABLE) {
+        // MLFQ: Track basic statistics
+        p->ticks_in_queue++;
+        p->age++;
+        
+        p->state = RUNNING;
+        c->proc = p;
+        swtch(&c->context, &p->context);
+        c->proc = 0;
+        found = 1;
+      }
+      release(&p->lock);
+      if(found) break;
+    }
+    
+    if(!found) {
+      intr_on();
+      asm volatile("wfi");
+    }
+  }
+}
 
 
 // Switch to scheduler.  Must hold only p->lock
