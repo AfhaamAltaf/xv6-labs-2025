@@ -104,4 +104,19 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  int priority;        // Current queue level (0-4)
+  int ticks_in_queue;  // Ticks spent in current queue
+  int last_cpu;        // Last CPU that ran this process
+
 };
+
+
+
+struct procinfo {
+  int pid;
+  int state;
+};
+
+int getprocinfo(int pid, struct procinfo *pi);
+

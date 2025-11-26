@@ -125,6 +125,11 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
+
+ p->priority = 0;           // Start in highest priority queue
+  p->ticks_in_queue = 0;
+  p->last_cpu = -1;
+
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
     freeproc(p);
@@ -684,4 +689,25 @@ procdump(void)
     printf("%d %s %s", p->pid, state, p->name);
     printf("\n");
   }
+}
+
+int
+getprocinfo(int pid, struct procinfo *pi)
+{
+  struct proc *p;
+  int found = -1;
+
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    if(p->pid == pid && p->state != UNUSED){
+      // Only set pid and state - no other fields
+      pi->pid = p->pid;
+      pi->state = p->state;
+      found = 0;
+      release(&p->lock);
+      break;
+    }
+    release(&p->lock);
+  }
+  return found;
 }
