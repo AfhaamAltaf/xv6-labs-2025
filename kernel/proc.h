@@ -1,3 +1,11 @@
+
+
+#define NQUEUE 4
+#define BOOST_INTERVAL 1000
+#define QUANTUM_0 1
+#define QUANTUM_1 2  
+#define QUANTUM_2 4
+#define QUANTUM_3 8
 // Saved registers for kernel context switches.
 struct context {
   uint64 ra;
@@ -105,9 +113,11 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
 
-  int priority;        // Current queue level (0-4)
+  int priority;        // Current queue level (0-3)
   int ticks_in_queue;  // Ticks spent in current queue
-  int last_cpu;        // Last CPU that ran this process
+  int age;             // Ticks since last priority boost
+  int quantum_used;    // Ticks used in current time slice
+ struct proc *next;   // For MLFQ queue linked list
 
 };
 

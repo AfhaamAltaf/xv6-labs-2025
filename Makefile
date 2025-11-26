@@ -199,8 +199,8 @@ UPROGS=\
 	$U/_sixfive\
 	$U/_uptime\
 	$U/_testprocinfo\
-
-
+       $U/_mltest1\
+      $U/_mlfq_test\
 
 ifeq ($(LAB),syscall)
 UPROGS += \

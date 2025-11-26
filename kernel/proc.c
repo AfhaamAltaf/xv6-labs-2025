@@ -6,6 +6,13 @@
 #include "proc.h"
 #include "defs.h"
 
+
+struct proc* queues[NQUEUE] = {0};  // MLFQ priority queues
+struct spinlock queue_locks[NQUEUE]; // Locks for each queue
+int mlfq_ticks = 0;                 // Global tick counter for aging
+
+
+
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
@@ -29,6 +36,82 @@ struct spinlock wait_lock;
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
 // guard page.
+
+
+
+// MLFQ global variables
+
+// MLFQ helper functions (define them BEFORE they're used)
+void mlfq_init(void) {
+  for(int i = 0; i < NQUEUE; i++) {
+    initlock(&queue_locks[i], "queue_lock");
+    queues[i] = 0;
+  }
+}
+
+
+void mlfq_enqueue(struct proc *p) {
+  if(p->priority < 0 || p->priority >= NQUEUE)
+    p->priority = 0;
+    
+  int q = p->priority;
+  acquire(&queue_locks[q]);
+  
+  // Simple add to front (we'll fix round-robin later)
+  p->next = queues[q];
+  queues[q] = p;
+  p->ticks_in_queue = 0;
+  p->quantum_used = 0;
+  
+  release(&queue_locks[q]);
+}
+
+
+void mlfq_dequeue(struct proc *p) {
+  int q = p->priority;
+  if(q < 0 || q >= NQUEUE)
+    return;
+    
+  acquire(&queue_locks[q]);
+  
+  struct proc **prev = &queues[q];
+  for(struct proc *curr = queues[q]; curr; curr = curr->next) {
+    if(curr == p) {
+      *prev = curr->next;
+      break;
+    }
+    prev = &curr->next;
+  }
+  
+  release(&queue_locks[q]);
+}
+
+void mlfq_boost_priorities(void) {
+  for(int q = 1; q < NQUEUE; q++) {
+    acquire(&queue_locks[q]);
+    struct proc *p = queues[q];
+    while(p) {
+      struct proc *next = p->next;
+      mlfq_dequeue(p);
+      p->priority = 0;
+      p->age = 0;
+      mlfq_enqueue(p);
+      p = next;
+    }
+    release(&queue_locks[q]);
+  }
+}
+
+int mlfq_get_quantum(int priority) {
+  switch(priority) {
+    case 0: return QUANTUM_0;
+    case 1: return QUANTUM_1; 
+    case 2: return QUANTUM_2;
+    case 3: return QUANTUM_3;
+    default: return QUANTUM_3;
+  }
+}
+
 void
 proc_mapstacks(pagetable_t kpgtbl)
 {
@@ -125,10 +208,11 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
-
- p->priority = 0;           // Start in highest priority queue
+  p->priority = 0;
   p->ticks_in_queue = 0;
-  p->last_cpu = -1;
+  p->age = 0;
+  p->quantum_used = 0;
+p->next = 0;
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -234,6 +318,8 @@ userinit(void)
   p->state = RUNNABLE;
 
   release(&p->lock);
+
+ mlfq_enqueue(p);
 }
 
 // Shrink user memory by n bytes.
@@ -264,7 +350,6 @@ kfork(void)
   int i, pid;
   struct proc *np;
   struct proc *p = myproc();
-
   // Allocate process.
   if((np = allocproc()) == 0){
     return -1;
@@ -303,7 +388,7 @@ kfork(void)
   acquire(&np->lock);
   np->state = RUNNABLE;
   release(&np->lock);
-
+   mlfq_enqueue(np);
   return pid;
 }
 
@@ -422,47 +507,87 @@ kwait(uint64 addr)
 //  - choose a process to run.
 //  - swtch to start running that process.
 //  - eventually that process transfers control
+/*
 //    via swtch back to the scheduler.
+void scheduler(void){
+  struct proc *p;
+  struct cpu *c = mycpu();
+  c->proc = 0;
+  for(;;){
+    intr_on();
+    intr_off();
+    int found = 0;
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(p->state == RUNNABLE) {
+        p->state = RUNNING;
+        c->proc = p;
+        swtch(&c->context, &p->context);
+        c->proc = 0;
+        found = 1; }
+      release(&p->lock); }
+    if(found == 0) {
+      asm volatile("wfi"); } } }
+*/
+
+
 void
 scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
-
+  
   c->proc = 0;
+  
+  // Initialize MLFQ if not already done
+  static int mlfq_initialized = 0;
+  if(!mlfq_initialized) {
+    mlfq_init();
+    mlfq_initialized = 1;
+    
+    // Add all existing runnable processes to MLFQ queues
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(p->state != UNUSED && p->state != ZOMBIE) {
+        mlfq_enqueue(p);
+      }
+      release(&p->lock);
+    }
+  }
+  
   for(;;){
-    // The most recent process to run may have had interrupts
-    // turned off; enable them to avoid a deadlock if all
-    // processes are waiting. Then turn them back off
-    // to avoid a possible race between an interrupt
-    // and wfi.
     intr_on();
-    intr_off();
-
+    
+    // Simple MLFQ: Just use original scheduler for now
+    // We'll add MLFQ logic incrementally
     int found = 0;
     for(p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if(p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
+        // Update MLFQ stats (basic tracking)
+        p->ticks_in_queue++;
+        p->age++;
+        
+        // Run the process
         p->state = RUNNING;
         c->proc = p;
         swtch(&c->context, &p->context);
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
         c->proc = 0;
         found = 1;
       }
       release(&p->lock);
+      if(found) break;
     }
-    if(found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
+    
+    if(!found) {
+      intr_on();
       asm volatile("wfi");
     }
   }
 }
+
+
+
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
@@ -711,3 +836,4 @@ getprocinfo(int pid, struct procinfo *pi)
   }
   return found;
 }
+
