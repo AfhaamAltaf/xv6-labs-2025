@@ -53,7 +53,9 @@ void free(void*);
 struct procinfo {
   int pid;
   int state;
+  int priority;
 };
 
 int getprocinfo(int pid, struct procinfo *info);
 
+int sleep(int);

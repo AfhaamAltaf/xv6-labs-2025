@@ -85,7 +85,7 @@ void mlfq_dequeue(struct proc *p) {
   
   release(&queue_locks[q]);
 }
-
+/*
 void mlfq_boost_priorities(void) {
   for(int q = 1; q < NQUEUE; q++) {
     acquire(&queue_locks[q]);
@@ -101,7 +101,24 @@ void mlfq_boost_priorities(void) {
     release(&queue_locks[q]);
   }
 }
+*/
 
+void mlfq_boost_priorities(void) {
+  struct proc *p;
+  
+  // Boost all processes to highest priority
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state != UNUSED) {
+      if(p->priority > 0) {
+        p->priority = 0;  // Boost to queue 0
+        p->age = 0;
+        p->quantum_used = 0;
+      }
+    }
+    release(&p->lock);
+  }
+}
 int mlfq_get_quantum(int priority) {
   switch(priority) {
     case 0: return QUANTUM_0;
@@ -502,62 +519,6 @@ kwait(uint64 addr)
 }
 
 
-/*
-void
-scheduler(void)
-{
-  struct proc *p;
-  struct cpu *c = mycpu();
-  
-  c->proc = 0;
-  
-  // Initialize MLFQ if not already done
-  static int mlfq_initialized = 0;
-  if(!mlfq_initialized) {
-    mlfq_init();
-    mlfq_initialized = 1;
-    
-    // Add all existing runnable processes to MLFQ queues
-    for(p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if(p->state != UNUSED && p->state != ZOMBIE) {
-        mlfq_enqueue(p);
-      }
-      release(&p->lock);
-    }
-  }
-  
-  for(;;){
-    intr_on();
-    
-    // Simple MLFQ: Just use original scheduler for now
-    // We'll add MLFQ logic incrementally
-    int found = 0;
-    for(p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if(p->state == RUNNABLE) {
-        // Update MLFQ stats (basic tracking)
-        p->ticks_in_queue++;
-        p->age++;
-        
-        // Run the process
-        p->state = RUNNING;
-        c->proc = p;
-        swtch(&c->context, &p->context);
-        c->proc = 0;
-        found = 1;
-      }
-      release(&p->lock);
-      if(found) break;
-    }
-    
-    if(!found) {
-      intr_on();
-      asm volatile("wfi");
-    }
-  }
-}
-*/
 
 void
 scheduler(void)
@@ -574,7 +535,7 @@ scheduler(void)
     for(p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if(p->state == RUNNABLE) {
-        // MLFQ: Track basic statistics
+        // MLFQ: Track statistics but use simple round-robin
         p->ticks_in_queue++;
         p->age++;
         
@@ -594,7 +555,6 @@ scheduler(void)
     }
   }
 }
-
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
@@ -624,6 +584,7 @@ sched(void)
 }
 
 // Give up the CPU for one scheduling round.
+/*
 void
 yield(void)
 {
@@ -633,7 +594,30 @@ yield(void)
   sched();
   release(&p->lock);
 }
+*/
 
+void
+yield(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  
+  // MLFQ: Process yielded voluntarily - check for promotion
+  if(p->priority > 0 && p->quantum_used < mlfq_get_quantum(p->priority) / 2) {
+    mlfq_dequeue(p);
+    p->priority--;
+    printf("MLFQ: PID %d promoted to queue %d (yielded early)\n", p->pid, p->priority);
+    mlfq_enqueue(p);
+  } else { 
+    // Normal case - just re-queue at same priority
+    mlfq_dequeue(p);
+    mlfq_enqueue(p);
+  }
+  
+  p->state = RUNNABLE;
+  sched();
+  release(&p->lock);
+}
 // A fork child's very first scheduling by scheduler()
 // will swtch to forkret.
 void
@@ -822,7 +806,7 @@ procdump(void)
     printf("\n");
   }
 }
-
+/*
 int
 getprocinfo(int pid, struct procinfo *pi)
 {
@@ -844,3 +828,24 @@ getprocinfo(int pid, struct procinfo *pi)
   return found;
 }
 
+*/
+int
+getprocinfo(int pid, struct procinfo *pi)
+{
+  struct proc *p;
+  int found = -1;
+
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    if(p->pid == pid && p->state != UNUSED){
+      pi->pid = p->pid;
+      pi->state = p->state;
+      pi->priority = p->priority;  // Add this line
+      found = 0;
+      release(&p->lock);
+      break;
+    }
+    release(&p->lock);
+  }
+  return found;
+}

@@ -204,7 +204,12 @@ UPROGS=\
      $U/_real_mlfq_test\
      $U/_mlfqTest4\
      $U/_mlfqQuantam\
-
+     $U/_monitor\
+     $U/_promotionTest\
+     $U/_starvationTest\
+     $U/_quantaTest\
+      $U/_fairnessTest\
+      $U/_demotionTest\
 
 ifeq ($(LAB),syscall)
 UPROGS += \

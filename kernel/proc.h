@@ -1,7 +1,7 @@
 
 
 #define NQUEUE 4
-#define BOOST_INTERVAL 1000
+#define BOOST_INTERVAL 5000
 #define QUANTUM_0 1
 #define QUANTUM_1 2  
 #define QUANTUM_2 4
@@ -126,6 +126,7 @@ struct proc {
 struct procinfo {
   int pid;
   int state;
+  int priority;
 };
 
 int getprocinfo(int pid, struct procinfo *pi);
