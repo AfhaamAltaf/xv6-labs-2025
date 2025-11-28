@@ -202,6 +202,9 @@ UPROGS=\
        $U/_mltest1\
       $U/_mlfq_test\
      $U/_real_mlfq_test\
+     $U/_mlfqTest4\
+     $U/_mlfqQuantam\
+
 
 ifeq ($(LAB),syscall)
 UPROGS += \

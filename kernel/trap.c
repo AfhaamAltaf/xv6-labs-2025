@@ -79,7 +79,7 @@ usertrap(void)
 
   if(killed(p))
     kexit(-1);
-
+/*
   // give up the CPU if this is a timer interrupt.
   if(which_dev == 2){
     
@@ -111,6 +111,39 @@ usertrap(void)
 
     yield();
 }
+*/
+
+
+if(which_dev == 2) {
+  // MLFQ: Update current process quantum usage
+  struct proc *p = myproc();
+  if(p && p->state == RUNNING) {
+    acquire(&p->lock);
+    p->quantum_used++;
+    p->ticks_in_queue++;
+    p->age++;
+    
+    // Check if process used its full quantum
+    int quantum = mlfq_get_quantum(p->priority);
+    if(p->quantum_used >= quantum) {
+      // Process used full quantum - demote if not in lowest queue
+      if(p->priority < NQUEUE - 1) {
+        mlfq_dequeue(p);
+        p->priority++;
+        printf("MLFQ: PID %d demoted to queue %d (used full quantum)\n", p->pid, p->priority);
+        mlfq_enqueue(p);
+      } else {
+        // Already in lowest queue - just re-queue for round-robin
+        mlfq_dequeue(p);
+        mlfq_enqueue(p);
+      }
+    }
+    release(&p->lock);
+  }
+  
+  yield();
+}
+
   prepare_return();
 
   // the user page table to switch to, for trampoline.S
@@ -177,10 +210,38 @@ kerneltrap()
     printf("scause=0x%lx sepc=0x%lx stval=0x%lx\n", scause, r_sepc(), r_stval());
     panic("kerneltrap");
   }
-
+/*
   // give up the CPU if this is a timer interrupt.
   if(which_dev == 2 && myproc() != 0)
     yield();
+*/
+
+
+if(which_dev == 2 && myproc() != 0) {
+  // MLFQ: Update current process quantum usage (kernel mode)
+  struct proc *p = myproc();
+  if(p && p->state == RUNNING) {
+    acquire(&p->lock);
+    p->quantum_used++;
+    p->ticks_in_queue++;
+    p->age++;
+    int quantum = mlfq_get_quantum(p->priority);
+    if(p->quantum_used >= quantum) {
+      if(p->priority < NQUEUE - 1) {
+        mlfq_dequeue(p);
+        p->priority++;
+        printf("MLFQ: PID %d demoted to queue %d (used full quantum)\n", p->pid, p->priority);
+        mlfq_enqueue(p);
+      } else {
+        mlfq_dequeue(p);
+        mlfq_enqueue(p);
+      }
+    }
+    release(&p->lock);
+  }
+  
+  yield();
+}
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
