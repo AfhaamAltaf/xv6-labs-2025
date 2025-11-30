@@ -49,7 +49,7 @@ void mlfq_init(void) {
   }
 }
 
-
+/*
 void mlfq_enqueue(struct proc *p) {
   if(p->priority < 0 || p->priority >= NQUEUE)
     p->priority = 0;
@@ -65,7 +65,34 @@ void mlfq_enqueue(struct proc *p) {
   
   release(&queue_locks[q]);
 }
-
+*/
+void mlfq_enqueue(struct proc *p) {
+  if(p->priority < 0 || p->priority >= NQUEUE)
+    p->priority = 0;
+    
+  int q = p->priority;
+  acquire(&queue_locks[q]);
+  
+  // Add to END of queue for round-robin
+  if(queues[q] == 0) {
+    // Queue is empty
+    queues[q] = p;
+    p->next = 0;
+  } else {
+    // Find last process in queue
+    struct proc *current = queues[q];
+    while(current->next != 0) {
+      current = current->next;
+    }
+    current->next = p;
+    p->next = 0;
+  }
+  
+  p->ticks_in_queue = 0;
+  p->quantum_used = 0;
+  
+  release(&queue_locks[q]);
+}
 
 void mlfq_dequeue(struct proc *p) {
   int q = p->priority;
@@ -583,33 +610,29 @@ sched(void)
   mycpu()->intena = intena;
 }
 
-// Give up the CPU for one scheduling round.
-/*
-void
-yield(void)
-{
-  struct proc *p = myproc();
-  acquire(&p->lock);
-  p->state = RUNNABLE;
-  sched();
-  release(&p->lock);
-}
-*/
 
 void
 yield(void)
 {
+  printf("YIELD: Function called for PID %d\n", myproc()->pid);  // ADD THIS
+  
   struct proc *p = myproc();
   acquire(&p->lock);
   
-  // MLFQ: Process yielded voluntarily - check for promotion
-  if(p->priority > 0 && p->quantum_used < mlfq_get_quantum(p->priority) / 2) {
+  int old_quantum_used = p->quantum_used;
+  int quantum = mlfq_get_quantum(p->priority);
+  int should_promote = (p->priority > 0 && old_quantum_used < quantum / 2);
+  
+  // DEBUG: Show what's being checked
+  printf("YIELD-DEBUG: PID %d Q=%d old_quantum_used=%d quantum=%d promote=%d\n",
+         p->pid, p->priority, old_quantum_used, quantum, should_promote);
+  
+  if(should_promote) {
     mlfq_dequeue(p);
     p->priority--;
     printf("MLFQ: PID %d promoted to queue %d (yielded early)\n", p->pid, p->priority);
     mlfq_enqueue(p);
   } else { 
-    // Normal case - just re-queue at same priority
     mlfq_dequeue(p);
     mlfq_enqueue(p);
   }
@@ -618,6 +641,8 @@ yield(void)
   sched();
   release(&p->lock);
 }
+
+
 // A fork child's very first scheduling by scheduler()
 // will swtch to forkret.
 void

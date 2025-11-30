@@ -3,9 +3,9 @@
 #define NQUEUE 4
 #define BOOST_INTERVAL 5000
 #define QUANTUM_0 1
-#define QUANTUM_1 2  
-#define QUANTUM_2 4
-#define QUANTUM_3 8
+#define QUANTUM_1 1  
+#define QUANTUM_2 2
+#define QUANTUM_3 4
 // Saved registers for kernel context switches.
 struct context {
   uint64 ra;

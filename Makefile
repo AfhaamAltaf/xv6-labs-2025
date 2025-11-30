@@ -210,6 +210,10 @@ UPROGS=\
      $U/_quantaTest\
       $U/_fairnessTest\
       $U/_demotionTest\
+      $U/_promDeb\
+      $U/_fairnessTest2\
+      $U/_promoTest\
+      $U/_demoTest\
 
 ifeq ($(LAB),syscall)
 UPROGS += \

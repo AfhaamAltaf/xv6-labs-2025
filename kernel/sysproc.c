@@ -7,6 +7,14 @@
 #include "proc.h"
 #include "vm.h"
 
+
+uint64
+sys_yield(void)
+{
+  yield();
+  return 0;
+}
+
 uint64
 sys_exit(void)
 {
