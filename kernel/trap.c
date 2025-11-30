@@ -8,11 +8,9 @@
 
 struct spinlock tickslock;
 uint ticks;
-// MLFQ aging tick counter
 int mlfq_aging_ticks = 0;
 extern char trampoline[], uservec[];
 
-// in kernelvec.S, calls kerneltrap().
 void kernelvec();
 
 extern int devintr();
@@ -23,7 +21,6 @@ trapinit(void)
   initlock(&tickslock, "time");
 }
 
-// set up to take exceptions and traps while in the kernel.
 void
 trapinithart(void)
 {
@@ -84,7 +81,6 @@ usertrap(void)
 
 
 if(which_dev == 2) {
-  // MLFQ: Update current process quantum usage
   struct proc *p = myproc();
   if(p && p->state == RUNNING) {
     acquire(&p->lock);
@@ -93,8 +89,7 @@ if(which_dev == 2) {
     p->age++;
     
     int quantum = mlfq_get_quantum(p->priority);
-    printf("\ntimer interupt\n");    
-    // ONLY handle demotion - remove promotion logic
+//    printf("\ntimer interupt\n");    
     if(p->quantum_used >= quantum) {
       if(p->priority < NQUEUE - 1) {
         mlfq_dequeue(p);
@@ -106,13 +101,12 @@ if(which_dev == 2) {
         mlfq_enqueue(p);
       }
     }
-    // REMOVED: The promotion logic that was here
     
     release(&p->lock);
   }
   
-  // MLFQ: Aging
   mlfq_aging_ticks++;
+  printf("Tick: %d\n", mlfq_aging_ticks);
   if(mlfq_aging_ticks >= 20) {
     printf("MLFQ: Priority boost - aging all processes\n");
     mlfq_boost_priorities();
@@ -193,50 +187,14 @@ kerneltrap()
     printf("scause=0x%lx sepc=0x%lx stval=0x%lx\n", scause, r_sepc(), r_stval());
     panic("kerneltrap");
   }
-/*
-  // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2 && myproc() != 0)
-    yield();
-*/
 
-/*
-if(which_dev == 2 && myproc() != 0) {
-  // MLFQ: Update current process quantum usage (kernel mode)
-  struct proc *p = myproc();
-  if(p && p->state == RUNNING) {
-    acquire(&p->lock);
-    p->quantum_used++;
-    p->ticks_in_queue++;
-    p->age++;
-    int quantum = mlfq_get_quantum(p->priority);
-    if(p->quantum_used >= quantum) {
-      if(p->priority < NQUEUE - 1) {
-        mlfq_dequeue(p);
-        p->priority++;
-        printf("MLFQ: PID %d demoted to queue %d (used full quantum)\n", p->pid, p->priority);
-        mlfq_enqueue(p);
-      } else {
-        mlfq_dequeue(p);
-        mlfq_enqueue(p);
-      }
-    }
-    release(&p->lock);
-  }
-  
-  yield();
-}
-*/
 
 if(which_dev == 2 && myproc() != 0) {
-  // MLFQ: Update current process quantum usage (kernel mode)
 printf("timer interput kernl"); 
  struct proc *p = myproc();
   if(p && p->state == RUNNING) {
     acquire(&p->lock);
     
-    // DEBUG: Before increment
-   // printf("DEBUG-BEFORE: PID %d state=%d Q=%d quantum_used=%d\n", 
-     //      p->pid, p->state, p->priority, p->quantum_used);
     
     p->quantum_used++;
     p->ticks_in_queue++;
@@ -268,12 +226,8 @@ printf("\nMLFQ: PID %d demoted to queue %d\n", p->pid, p->priority);
     release(&p->lock);
   }
   
-  // DO NOT call yield() here in kerneltrap - it breaks register context
-  // The yield will happen naturally when returning from the trap
-  
-  // MLFQ: Aging - boost priorities every 1000 ticks
   mlfq_aging_ticks++;
- // printf("MLFQ: Tick %d\n", mlfq_aging_ticks);
+ printf("Tick %d\n", mlfq_aging_ticks);
   if(mlfq_aging_ticks >= 20) {
     printf("MLFQ: Priority boost - aging all processes\n");
     mlfq_boost_priorities();

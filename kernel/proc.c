@@ -251,7 +251,7 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
-
+ p->consecutive_quick_yields = 0;
   p->priority = 0;
   p->ticks_in_queue = 0;
   p->age = 0;
@@ -610,39 +610,37 @@ sched(void)
   mycpu()->intena = intena;
 }
 
-
 void
 yield(void)
 {
-  printf("YIELD: Function called for PID %d\n", myproc()->pid);  // ADD THIS
-  
   struct proc *p = myproc();
   acquire(&p->lock);
   
-  int old_quantum_used = p->quantum_used;
-  int quantum = mlfq_get_quantum(p->priority);
-  int should_promote = (p->priority > 0 && old_quantum_used < quantum / 2);
+  int is_quick_yield = (p->quantum_used == 0);  // Must be exactly 0
+  int should_promote = (is_quick_yield && p->priority > 0 && p->consecutive_quick_yields >= 5);
   
-  // DEBUG: Show what's being checked
-  printf("YIELD-DEBUG: PID %d Q=%d old_quantum_used=%d quantum=%d promote=%d\n",
-         p->pid, p->priority, old_quantum_used, quantum, should_promote);
-  
-  if(should_promote) {
-    mlfq_dequeue(p);
-    p->priority--;
-    printf("MLFQ: PID %d promoted to queue %d (yielded early)\n", p->pid, p->priority);
-    mlfq_enqueue(p);
-  } else { 
-    mlfq_dequeue(p);
-    mlfq_enqueue(p);
+  if(is_quick_yield && p->priority > 0) {
+    p->consecutive_quick_yields++;
+  } else {
+    p->consecutive_quick_yields = 0;
   }
   
+  printf("YIELD: PID %d Q=%d quantum_used=%d quick_yields=%d promote=%d\n",
+         p->pid, p->priority, p->quantum_used, p->consecutive_quick_yields, should_promote);
+  
+  mlfq_dequeue(p);
+  
+  if(should_promote) {
+    p->priority--;
+    p->consecutive_quick_yields = 0;
+    printf("MLFQ: PID %d promoted to Q%d\n", p->pid, p->priority);
+  }
+  
+  mlfq_enqueue(p);
   p->state = RUNNABLE;
   sched();
   release(&p->lock);
 }
-
-
 // A fork child's very first scheduling by scheduler()
 // will swtch to forkret.
 void
